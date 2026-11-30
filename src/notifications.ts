@@ -40,50 +40,7 @@ export class NotificationStore extends DurableObject<Env> {
     // 旧機能の保存値の回収
     await storage.delete('budget-request');
     for (const [key, job] of await storage.list<Job>({ prefix: 'job:' })) {
-      // 旧通知ジョブの回収
-      if (job.kind !== 'daily') {
-        await storage.delete(key);
-        continue;
-      }
-      if (job.nextAttemptAt > Date.now()) continue;
-      if (Date.now() >= job.deadline) {
-        console.error('通知の再試行期限切れです。');
-        await storage.delete(key);
-        continue;
-      }
-      try {
-        if (!job.delivery) {
-          job.delivery = {
-            text: await getDailyMessage(this.env, job.scheduledTime, job.attempts),
-            retryKey: crypto.randomUUID(),
-          };
-          // 停止後も再送内容を固定
-          await storage.put(key, job);
-        }
-        const result = await pushMessage(
-          this.env.LINE_CHANNEL_ACCESS_TOKEN,
-          this.env.LINE_RECIPIENT_ID,
-          job.delivery.text,
-          job.delivery.retryKey,
-        );
-        if (result.kind === 'accepted') {
-          // 受理記録とジョブ削除
-          await storage.transaction(async storage => {
-            await storage.put(`done:${key.slice('job:'.length)}`, Date.now());
-            await storage.delete(key);
-          });
-          console.log('LINE が通知を受理しました。');
-        } else if (result.kind === 'failed') {
-          console.error(`LINE 設定・本文を確認してください。HTTP ${result.status}`);
-          await storage.delete(key);
-        } else {
-          await this.retry(key, job);
-        }
-      } catch {
-        // 個人設定を含みうる例外本文は記録しない
-        console.error('料金取得・通知を再試行します。');
-        await this.retry(key, job);
-      }
+      await this.#processJob(key, job);
     }
     // exhausted:・security-day: は旧機能の記録
     for (const prefix of ['done:', 'exhausted:', 'security-day:']) {
@@ -95,6 +52,55 @@ export class NotificationStore extends DurableObject<Env> {
     const pending = await storage.list<Job>({ prefix: 'job:' });
     if (pending.size > 0) {
       await storage.setAlarm(Math.min(...Array.from(pending.values(), /* 再試行時刻の抽出 */ job => job.nextAttemptAt)));
+    }
+  }
+
+  // 通知1件の送信・再試行・期限切れを処理
+  async #processJob(key: string, job: Job): Promise<void> {
+    const { storage } = this.ctx;
+    // 旧通知ジョブの回収
+    if (job.kind !== 'daily') {
+      await storage.delete(key);
+      return;
+    }
+    if (job.nextAttemptAt > Date.now()) return;
+    if (Date.now() >= job.deadline) {
+      console.error('通知の再試行期限切れです。');
+      await storage.delete(key);
+      return;
+    }
+    try {
+      if (!job.delivery) {
+        job.delivery = {
+          text: await getDailyMessage(this.env, job.scheduledTime, job.attempts),
+          retryKey: crypto.randomUUID(),
+        };
+        // 停止後も再送内容を固定
+        await storage.put(key, job);
+      }
+      const result = await pushMessage(
+        this.env.LINE_CHANNEL_ACCESS_TOKEN,
+        this.env.LINE_RECIPIENT_ID,
+        job.delivery.text,
+        job.delivery.retryKey,
+      );
+      if (result.kind === 'accepted') {
+        // 受理記録とジョブ削除
+        await storage.transaction(async storage => {
+          await storage.put(`done:${key.slice('job:'.length)}`, Date.now());
+          await storage.delete(key);
+        });
+        console.log('LINE が通知を受理しました。');
+      } else if (result.kind === 'failed') {
+        console.error(`LINE 設定・本文を確認してください。HTTP ${result.status}`);
+        await storage.delete(key);
+      } else {
+        await this.retry(key, job);
+      }
+    } catch {
+      // 個人設定を含みうる例外本文は記録しない
+      console.error('料金取得・通知を再試行します。');
+      await this.retry(key, job);
     }
   }
 
