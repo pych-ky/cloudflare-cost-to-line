@@ -5,6 +5,21 @@ import { setTimeout as delay } from "node:timers/promises";
 import { getDailyMessage } from "../src/billing.ts";
 import { pushMessage } from "../src/line.ts";
 
+const MAX_ATTEMPTS = 3;
+
+// 料金の取得・集計に失敗したときは待って再試行
+async function getDailyMessageWithRetry(env, now) {
+  for (let attempts = 0; attempts < MAX_ATTEMPTS - 1; attempts++) {
+    try {
+      return await getDailyMessage(env, now, attempts);
+    } catch {
+      console.log("料金の取得・集計を再試行します。");
+      await delay(60_000 * 2 ** attempts);
+    }
+  }
+  return getDailyMessage(env, now, MAX_ATTEMPTS - 1);
+}
+
 try {
   const env = {
     ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? "",
@@ -18,26 +33,16 @@ try {
   const executionTime = new Intl.DateTimeFormat("ja-JP", {
     timeZone: env.TIME_ZONE, dateStyle: "short", timeStyle: "short",
   }).format(now);
-  let text;
-  for (let attempts = 0; attempts < 3; attempts++) {
-    try {
-      text = await getDailyMessage(env, now, attempts);
-      break;
-    } catch {
-      if (attempts === 2) throw new Error();
-      console.log("料金の取得・集計を再試行します。");
-      await delay(60_000 * 2 ** attempts);
-    }
-  }
+  const text = await getDailyMessageWithRetry(env, now);
   const message = `【手動実行】${executionTime} (${env.TIME_ZONE})\n\n${text}`;
   const retryKey = crypto.randomUUID();
-  for (let attempts = 0; attempts < 3; attempts++) {
+  for (let attempts = 0; attempts < MAX_ATTEMPTS; attempts++) {
     const result = await pushMessage(token, recipient, message, retryKey);
     if (result.kind === "accepted") {
       console.log("LINE が手動通知を受理しました。");
       break;
     }
-    if (result.kind === "failed" || attempts === 2) {
+    if (result.kind === "failed" || attempts === MAX_ATTEMPTS - 1) {
       console.error(`LINE 送信失敗: HTTP ${result.status ?? "応答なし"}`);
       process.exitCode = 1;
       break;

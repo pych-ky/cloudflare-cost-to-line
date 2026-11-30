@@ -4,7 +4,7 @@ import { localDate, usdSetting, type Env } from "./config.ts";
 
 const DAY_MS = 86_400_000;
 
-type BillingEnv = Pick<Env, "ACCOUNT_ID" | "BILLING_API_TOKEN">;
+type BillingEnv = Pick<Env, "ACCOUNT_ID" | "BILLING_API_TOKEN" | "TIME_ZONE" | "MONTHLY_FIXED_COST_USD">;
 
 interface UsageInfo {
   covered: boolean;
@@ -49,7 +49,7 @@ class BillingError extends Error {
 }
 
 // 条件を検証
-function check(condition: unknown, message: string, kind: BillingError["kind"] = "unavailable"): asserts condition {
+function check(condition: unknown, message: string, kind?: BillingError["kind"]): asserts condition {
   if (!condition) throw new BillingError(message, kind);
 }
 
@@ -121,37 +121,37 @@ async function getUsage(env: BillingEnv, subscriptions: readonly Subscription[],
 
 // 月末料金を予測
 function forecastMonthlyCost(rows: readonly UsageRow[], subscriptions: readonly Subscription[], start: number, end: number, now: number) {
+  const completeBefore = Math.min(end, Math.floor(now / DAY_MS) * DAY_MS);
   const series = new Map<string, string | null>();
   const days = new Map<number, Map<string, number>>();
   for (const row of rows) {
+    // 集計対象外の日にしかない明細の種類も欠測判定に使う
     series.set(row.seriesKey, row.subscriptionId);
+    if (row.start >= completeBefore) continue;
     const costs = days.get(row.start) ?? new Map<string, number>();
     costs.set(row.seriesKey, (costs.get(row.seriesKey) ?? 0) + row.amountUsd);
     days.set(row.start, costs);
   }
-  const daily = new Map([...days].map(/* 日別料金と欠測を集計 */ ([date, costs]) => {
+  const daily = new Map<number, { amountUsd: number; complete: boolean }>();
+  let recordedUsd = 0;
+  let latest: number | null = null;
+  for (const [date, costs] of days) {
     const active = new Set(subscriptions.filter(/* 有効契約を選択 */ (subscription) => (
       subscription.start < date + DAY_MS && (subscription.end === null || subscription.end >= date)
     )).map(/* 契約IDを抽出 */ (subscription) => subscription.id));
-    const represented = new Set([...costs.keys()].map(/* 契約IDを抽出 */ (key) => series.get(key)));
-    return [date, {
-      amountUsd: [...costs.values()].reduce(/* 金額を合算 */ (sum, amount) => sum + amount, 0),
-      complete: [...active].every(/* 契約漏れを確認 */ (id) => represented.has(id))
-        && [...series].every(/* 明細漏れを確認 */ ([key, id]) => (id !== null && !active.has(id)) || costs.has(key)),
-    }] as const;
-  }));
-  const completeBefore = Math.floor(now / DAY_MS) * DAY_MS;
-  let recordedUsd = 0;
-  let hasMonthlyData = false;
-  let latest: number | null = null;
-  for (const [date, day] of daily) {
-    if (!(date < end && date < completeBefore)) continue;
-    latest = latest === null ? date : Math.max(latest, date);
-    if (date >= start) {
-      recordedUsd += day.amountUsd;
-      hasMonthlyData = true;
+    const represented = new Set<string | null | undefined>();
+    let amountUsd = 0;
+    for (const [key, amount] of costs) {
+      represented.add(series.get(key));
+      amountUsd += amount;
     }
+    const complete = [...active].every(/* 契約漏れを確認 */ (id) => represented.has(id))
+      && [...series].every(/* 明細漏れを確認 */ ([key, id]) => (id !== null && !active.has(id)) || costs.has(key));
+    daily.set(date, { amountUsd, complete });
+    latest = latest === null ? date : Math.max(latest, date);
+    if (date >= start) recordedUsd += amountUsd;
   }
+  const hasMonthlyData = latest !== null && latest >= start;
   const result = { recordedUsd, recordedComplete: false, dataThrough: latest, hasMonthlyData };
   // 予測不可の理由を返す
   const unavailable = (reason: string) => ({ ...result, estimatedUsd: null, unavailableReason: reason });
@@ -169,7 +169,7 @@ function forecastMonthlyCost(rows: readonly UsageRow[], subscriptions: readonly 
     recentTotal += day.amountUsd;
   }
   if (recentTotal === 0) return unavailable("直近7日が0ドル");
-  const remainingDays = Math.max(0, Math.round((end - Math.max(start, latest + DAY_MS)) / DAY_MS));
+  const remainingDays = (end - Math.max(start, latest + DAY_MS)) / DAY_MS;
   return { ...result, estimatedUsd: recordedUsd + recentTotal / 7 * remainingDays, unavailableReason: null };
 }
 
@@ -188,13 +188,10 @@ function report(period: string, cost: string, forecast: string, details: string[
 }
 
 // 月次報告を生成
-async function getMonthlyReport(
-  env: BillingEnv,
-  time: number,
-  timeZone: string,
-  fixedMonthlyCostUsd: number,
-): Promise<string> {
-  const date = localDate(time, timeZone).split("-");
+async function getMonthlyReport(env: BillingEnv, time: number): Promise<string> {
+  const fixedMonthlyCostUsd = usdSetting(env.MONTHLY_FIXED_COST_USD);
+  const fixedCostDetail = fixedMonthlyCostUsd > 0 ? `固定月額（設定値）: ${usd(fixedMonthlyCostUsd)}` : null;
+  const date = localDate(time, env.TIME_ZONE).split("-");
   const year = Number(date[0]);
   const month = Number(date[1]);
   const period = `${year}-${date[1]}`;
@@ -207,30 +204,32 @@ async function getMonthlyReport(
     check(await isEmptyList(env, "/subscriptions"), "契約なしを確認できず、0ドルと判定できません。", "unsupported");
     check(await isEmptyList(env, path), "料金明細なしを確認できず、0ドルと判定できません。", "unsupported");
     const details = ["判定根拠: 契約・料金明細なし"];
-    if (fixedMonthlyCostUsd > 0) details.push(`固定月額（設定値）: ${usd(fixedMonthlyCostUsd)}`);
+    if (fixedCostDetail !== null) details.push(fixedCostDetail);
     return report(period, "0ドル", "算出不可（日別データなし）", details);
   }
   const rows = await getUsage(env, subscriptions, path);
   const { recordedUsd, recordedComplete, estimatedUsd, dataThrough, hasMonthlyData, unavailableReason }
     = forecastMonthlyCost(rows, subscriptions, monthStart, monthEnd, time);
-  const cost = !hasMonthlyData ? "不明（当月データなし）" : !recordedComplete ? "不明（欠測あり）" : usd(recordedUsd);
   const forecast = estimatedUsd === null ? `算出不可（${unavailableReason}）` : `約 ${usd(estimatedUsd + fixedMonthlyCostUsd)}`;
   const details: string[] = [];
-  if (hasMonthlyData && !recordedComplete) {
+  let cost = "不明（当月データなし）";
+  if (recordedComplete) {
+    cost = usd(recordedUsd);
+  } else if (hasMonthlyData) {
+    cost = "不明（欠測あり）";
     details.push(`取得分の小計: ${usd(recordedUsd)}`);
   }
   if (dataThrough !== null) {
     details.push(`データ対象: ${dateText(dataThrough)} UTC まで`);
-    const today = Math.floor(time / DAY_MS) * DAY_MS;
-    if (today - dataThrough >= 3 * DAY_MS) {
+    if (time - dataThrough >= 3 * DAY_MS) {
       details.push("注意: 最終データ日が3日以上前です。");
     }
     if (estimatedUsd !== null && dataThrough - 6 * DAY_MS < monthStart) {
       details.push("予測根拠: 前月分を含む7日平均");
     }
   }
-  if (fixedMonthlyCostUsd > 0) {
-    details.push(`固定月額（設定値）: ${usd(fixedMonthlyCostUsd)}${estimatedUsd === null ? "" : " (予測に含む)"}`);
+  if (fixedCostDetail !== null) {
+    details.push(`${fixedCostDetail}${estimatedUsd === null ? "" : " (予測に含む)"}`);
   }
   if (estimatedUsd !== null) {
     details.push("※予測は概算です。無料枠超過・税・クレジットは未反映。");
@@ -240,12 +239,12 @@ async function getMonthlyReport(
 
 // 料金通知の生成と再試行判定
 export async function getDailyMessage(
-  env: Pick<Env, "ACCOUNT_ID" | "BILLING_API_TOKEN" | "TIME_ZONE" | "MONTHLY_FIXED_COST_USD">,
+  env: BillingEnv,
   scheduledTime: number,
   attempts: number,
 ): Promise<string> {
   try {
-    return await getMonthlyReport(env, scheduledTime, env.TIME_ZONE, usdSetting(env.MONTHLY_FIXED_COST_USD));
+    return await getMonthlyReport(env, scheduledTime);
   } catch (error) {
     const billingError = error instanceof BillingError ? error : null;
     if (billingError?.kind !== "unsupported" && attempts < 2) throw error;
