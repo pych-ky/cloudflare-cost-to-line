@@ -19,6 +19,6 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "fsevents@2.3.3": false,
-    "workerd@1.20261201.1": true
+    "workerd": false
   }
 }

@@ -89,7 +89,8 @@ Worker・Cron の稼働確認にはならない。
 
 - Dependabot PR でも更新差分とインストールスクリプトを確認する
 - `ESTRICTALLOWSCRIPTS` の場合は `npm install-scripts ls` で未判断のパッケージを確認する
-- 必要性と内容を確認してから、`allowScripts` を対象バージョン限定で同じ PR 内に更新する
+- スクリプトの実行が必要な場合は内容を確認し、同じ PR で対象バージョンだけを許可する
+- `workerd` のインストールスクリプトは全バージョンで拒否する。OS 別の実行ファイルを使うため、npm のオプション依存関係を含めてインストールする
 - `--strict-allow-scripts` などの検査の無効化や、パッケージ単位の恒常的な許可は行わない
 
 [workers-free]: https://developers.cloudflare.com/durable-objects/platform/pricing/

@@ -34,6 +34,7 @@ jobs:
           node-version: "24"
           check-latest: true
       - run: npm ci --engine-strict --strict-allow-scripts
+      - run: ./node_modules/.bin/workerd --version
       - run: npm run check
       - run: for script in scripts/*.mjs; do node --check "$script"; done
       - run: npm run configure
