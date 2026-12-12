@@ -7,9 +7,11 @@ secrets/
 
 node_modules/
 
-.wrangler/
+.cloudflare/
 dist/
-wrangler.generated.json
+
+/.*/state/
+/*.generated.json
 
 *.log
 .DS_Store

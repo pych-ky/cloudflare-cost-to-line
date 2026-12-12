@@ -1,97 +1,126 @@
 # cloudflare-cost-to-line
 
-Cloudflare の当月従量料金・月末予測を LINE に日次・手動通知する[Workers Free 対応][workers-free]の Worker。
+This Cloudflare Worker sends a daily LINE message with your month-to-date
+Cloudflare usage charges and a month-end forecast. It works on the
+[Workers Free plan][workers-free]. You can also send a report on demand
+from GitHub Actions.
 
-## 料金・通知
+## Charges and notifications
 
-料金は [Billable Usage API v1（Alpha）][usage-api] の USD・UTC 日次明細。
-[対象][billable-usage]は従量課金で、企業向け個別契約（Enterprise）は対象外。
-税・クレジット・請求訂正込みの確定支払額とは異なる。
+The Worker reads daily charges in USD from the
+[Billable Usage API v1 (Alpha)][usage-api]. Each day starts at midnight UTC.
+The API covers [usage-based charges][billable-usage] and excludes custom
+Enterprise contracts. Your final bill may differ because of taxes, credits,
+and billing adjustments.
 
-月末予測は当月の計上額に「最新の計上日までの7日間の平均日額 × 残日数」と設定した月額固定費を足した額。
-残日数には未集計の日も含む。
-無料枠超過・段階課金・急増は正確に予測できない。
+The Worker averages the daily charges for the seven days ending on the latest
+reported date. It multiplies that average by the number of days left in the
+month, including days still awaiting usage data. It then adds the charges
+recorded this month and any fixed monthly cost you set.
 
-LINE の[料金プラン][line-pricing]ではグループ宛ても受信者数で通数を数える。
+The forecast can be inaccurate if you exceed a free allowance, move between
+pricing tiers, or see a sudden spike in usage.
 
-## 設定
+[LINE counts messages per recipient][line-pricing], including messages sent
+to groups.
 
-- GitHub の `production` Environment に登録し、許可ブランチを `main` のみにする
-- `main` の保護ルールでは GitHub Actions の `check` 成功を必須にする
+## Setup
+
+- Create a GitHub environment named `production` and allow deployments only
+  from `main`. Add the secrets and optional variables below to that environment.
+- In the branch protection rules for `main`, require the GitHub Actions
+  `check` job to pass.
 
 ### Secrets
 
-- `CLOUDFLARE_ACCOUNT_ID`: 対象アカウントID（32桁の16進表記）
-- `CLOUDFLARE_API_TOKEN`: 初回は `Workers Admin` で Worker を作成する。
-  以降は `Individual Workers` で対象 Worker を選び、`Editor` を付与する
-- `BILLING_API_TOKEN`: 対象アカウントの `Billing Read`
-- `LINE_CHANNEL_ACCESS_TOKEN`: [チャネルアクセストークン][line-token]
-- `LINE_RECIPIENT_ID`: 友だち追加済みの[ユーザーID][line-user-id]／公式アカウント参加済みの[グループID][line-group-id]
-  - グループID取得用の Webhook 受信機能は別途用意する
+- `CLOUDFLARE_ACCOUNT_ID` is the target account's 32-digit hexadecimal ID.
+- `CLOUDFLARE_API_TOKEN` needs `Workers Admin` to create the Worker on the
+  first deployment. For subsequent deployments, select the Worker under
+  `Individual Workers` and grant `Editor` access.
+- `BILLING_API_TOKEN` needs `Billing Read` for the target account.
+- `LINE_CHANNEL_ACCESS_TOKEN` is your LINE [channel access token][line-token].
+- For `LINE_RECIPIENT_ID`, use the [user ID][line-user-id] of someone who has
+  added your LINE Official Account as a friend, or the
+  [group ID][line-group-id] of a group your account has joined.
+  - To obtain a group ID, set up a separate webhook receiver.
 
-### Variables（任意）
+### Optional variables
 
-[wrangler.json](wrangler.json) の既定値を上書きする場合に登録する。
+Set these variables in `production` to override the defaults in
+[cloudflare.config.ts](cloudflare.config.ts) and
+[scripts/settings.ts](scripts/settings.ts).
 
-- `WORKER_NAME`: デプロイ先
-- `TIME_ZONE`: 集計月・通知日付のタイムゾーン
-- `DAILY_CRON`: UTCで1日1回の通知時刻
-- `MONTHLY_FIXED_COST_USD`: 予測に加える月額固定費（USD）
+- `WORKER_NAME` selects the Worker to deploy.
+- `TIME_ZONE` determines the reporting month and notification date.
+- `DAILY_CRON` schedules one notification per day in UTC.
+- `MONTHLY_FIXED_COST_USD` adds a fixed monthly amount to the forecast.
 
-Worker 名を変えても旧 Worker の Cron は残る。
-重複判定は `TIME_ZONE` の日付単位。
-夏時間の切り替え時は通知の省略や日付の飛びがありうる。
+Changing the Worker name leaves the old Worker's cron trigger active.
+The Worker suppresses duplicate daily notifications by date in `TIME_ZONE`.
+Daylight saving time changes can cause it to skip a notification or a date.
 
-## 実行
+## Deployment and notifications
 
-### 自動デプロイ
+### Automatic deployment
 
-`main` へのマージ後、CI の検証を通ったコミットがデプロイ前の確認で引き続き `main` の最新であれば、本番に反映する。
+After a merge to `main`, [CI](.github/workflows/ci.yml) deploys the commit
+to production if it passes the checks and is still the latest commit on
+`main` just before deployment.
 
-- 設定変更は [wrangler.json](wrangler.json) または GitHub の `production` Environment で行う
-- 通常のコード・設定・Secrets 更新では Cloudflare Dashboard から Worker を編集しない
+Change the configuration in the repository or in the `production` environment
+on GitHub. For routine code, configuration, and secret updates, avoid editing
+the Worker in the Cloudflare dashboard. Dashboard edits may require additional
+read permissions to compare settings during the next deployment.
 
-Dashboard で編集すると、次回 Wrangler デプロイの設定比較に追加の読み取り権限が必要になる場合がある。
+### Manual runs
 
-### 手動実行
+Select `main` when running either workflow in GitHub Actions.
 
-GitHub Actions の手動実行は `main` を対象にする。
+- Run `CI` to redeploy or apply changes to GitHub settings or secrets.
+  - Use the latest `CI` workflow. Do not rerun an old `Deploy` job.
+  - If deployment fails, enable `debug` to log diagnostic information about
+    API requests.
+- Run `Send cost notification now` to send a report using the current GitHub
+  settings. Each run sends a new report without deploying the Worker.
 
-- `CI`: GitHub の設定・Secrets 変更後の反映や再デプロイ
-  - 再デプロイには最新の CI を使い、旧 `Deploy` の実行履歴を再実行しない
-  - デプロイ失敗時は `debug` を有効にし、API 通信の診断ログを出す
-- `Send cost notification now`: デプロイ不要で GitHub の設定から毎回送信
+Manual reports are independent of daily duplicate checks. A successful manual
+run does not verify that the deployed Worker or its cron trigger is working.
 
-手動通知は日次の重複判定とは独立する。
-Worker・Cron の稼働確認にはならない。
+## Run locally
 
-## ローカル実行
-
-1. リポジトリ直下の `.dev.vars` に `CLOUDFLARE_API_TOKEN` 以外の Secrets を設定する。
-   `CLOUDFLARE_ACCOUNT_ID` は `ACCOUNT_ID` に読み替える。
-   実際に LINE へ送信するため、検証用宛先を使う
-2. 依存関係をインストールし、開発用 Worker を起動する
+1. Create `.dev.vars` in the repository root. Add all the secrets listed above
+   except `CLOUDFLARE_API_TOKEN`. Use `ACCOUNT_ID` in place of
+   `CLOUDFLARE_ACCOUNT_ID`. **Use a test recipient.** Running the scheduled
+   handler locally sends a real LINE message.
+2. Install the dependencies and start the development server.
 
    ```sh
    npm ci --engine-strict --strict-allow-scripts
    npm run dev
    ```
 
-3. 起動後、別のターミナルで日次処理を実行する
+3. Once the server is ready, trigger the daily job from a second terminal.
 
    ```sh
    curl http://localhost:8787/cdn-cgi/local/scheduled
    ```
 
-`.wrangler/state/` に状態を保存し、同日の処理中・送信済み通知は再起動後も抑止する。
+`cf dev` stores notification history in `.cloudflare/state/` across restarts.
+The Worker skips a daily notification if it is already in progress or has
+already been sent for that date.
 
-## 依存関係の更新
+## Update dependencies
 
-- Dependabot PR でも更新差分とインストールスクリプトを確認する
-- `ESTRICTALLOWSCRIPTS` の場合は `npm install-scripts ls` で未判断のパッケージを確認する
-- スクリプトの実行が必要な場合は内容を確認し、同じ PR で対象バージョンだけを許可する
-- `workerd` のインストールスクリプトは全バージョンで拒否する。OS 別の実行ファイルを使うため、npm のオプション依存関係を含めてインストールする
-- `--strict-allow-scripts` などの検査の無効化や、パッケージ単位の恒常的な許可は行わない
+- Review the changes and install scripts in every dependency update,
+  including Dependabot pull requests.
+- If npm reports `ESTRICTALLOWSCRIPTS`, run `npm install-scripts ls` to
+  find packages awaiting a decision.
+- If a script must run, review it and allow only that version in the same
+  pull request.
+- Deny the `workerd` install script for all versions. Include npm's optional
+  dependencies so npm installs the binary for your operating system.
+- Keep checks such as `--strict-allow-scripts` enabled. Do not grant
+  permanent approval to every version of a package.
 
 [workers-free]: https://developers.cloudflare.com/durable-objects/platform/pricing/
 [usage-api]: https://developers.cloudflare.com/api/resources/billing/subresources/usage/methods/get_account_usage_v1/

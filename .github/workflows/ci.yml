@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  WRANGLER_SEND_METRICS: "false"
+  CF_SEND_TELEMETRY: "false"
 
 jobs:
   check:
@@ -37,10 +37,10 @@ jobs:
       - run: ./node_modules/.bin/workerd --version
       - run: npm run check
       - run: for script in scripts/*.mjs; do node --check "$script"; done
-      - run: npm run configure
+      - run: npm run build
         env:
           CLOUDFLARE_ACCOUNT_ID: "00000000000000000000000000000000"
-      - run: npm run build -- --config wrangler.generated.json
+      - run: ./node_modules/.bin/cf deploy --prebuilt --dry-run
 
   deploy:
     needs: check
@@ -55,7 +55,7 @@ jobs:
       - *checkout
       - *setup-node
       - run: npm ci --engine-strict --strict-allow-scripts
-      - run: npm run configure
+      - run: npm run build
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WORKER_NAME: ${{ vars.WORKER_NAME }}
@@ -77,7 +77,7 @@ jobs:
       - name: Deploy code and runtime secrets
         if: steps.current.outputs.deploy == 'true'
         env:
-          WRANGLER_LOG: ${{ inputs.debug && 'debug' || 'log' }}
+          DEBUG: ${{ inputs.debug && '1' || '' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BILLING_API_TOKEN: ${{ secrets.BILLING_API_TOKEN }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
@@ -104,4 +104,4 @@ jobs:
           }
           await writeFile(process.env.RUNTIME_SECRETS_FILE, JSON.stringify(secrets));
           NODE
-          ./node_modules/.bin/wrangler deploy --config wrangler.generated.json --secrets-file "$RUNTIME_SECRETS_FILE" --message "$GITHUB_SHA"
+          ./node_modules/.bin/cf deploy --prebuilt --secrets-file "$RUNTIME_SECRETS_FILE" --message "$GITHUB_SHA"
