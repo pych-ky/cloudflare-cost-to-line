@@ -24,7 +24,8 @@ export class NotificationStore extends DurableObject<Env> {
     const now = Date.now();
     // 重複確認・登録・起動予約
     await this.ctx.storage.transaction(async storage => {
-      if (await storage.get(`done:${id}`) || await storage.get(`job:${id}`)) return;
+      const existing = await storage.get([`done:${id}`, `job:${id}`]);
+      if (existing.size > 0) return;
       await storage.put(`job:${id}`, {
         kind: 'daily', scheduledTime, nextAttemptAt: now,
         deadline: now + RETRY_WINDOW_MS, attempts: 0,

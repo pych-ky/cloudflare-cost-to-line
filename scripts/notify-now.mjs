@@ -1,9 +1,9 @@
 // 料金の手動通知
 
-import template from "../wrangler.json" with { type: "json" };
 import { setTimeout as delay } from "node:timers/promises";
 import { getDailyMessage } from "../src/billing.ts";
 import { pushMessage } from "../src/line.ts";
+import { accountId, fixedCost, timeZone } from "./settings.ts";
 
 const MAX_ATTEMPTS = 3;
 
@@ -22,10 +22,10 @@ async function getDailyMessageWithRetry(env, now) {
 
 try {
   const env = {
-    ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? "",
+    ACCOUNT_ID: accountId,
     BILLING_API_TOKEN: process.env.BILLING_API_TOKEN?.trim() ?? "",
-    TIME_ZONE: process.env.TIME_ZONE?.trim() || template.vars.TIME_ZONE,
-    MONTHLY_FIXED_COST_USD: process.env.MONTHLY_FIXED_COST_USD?.trim() || template.vars.MONTHLY_FIXED_COST_USD,
+    TIME_ZONE: timeZone,
+    MONTHLY_FIXED_COST_USD: fixedCost,
   };
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
   const recipient = process.env.LINE_RECIPIENT_ID?.trim();
