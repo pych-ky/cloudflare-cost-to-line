@@ -11,7 +11,7 @@
     "notify:now": "node scripts/notify-now.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-rc.7",
+    "@cloudflare/vite-plugin": "2.0.3",
     "@cloudflare/workers-types": "5.20261210.1",
     "@types/node": "24.19.4",
     "cf": "1.0.0-rc.7",
