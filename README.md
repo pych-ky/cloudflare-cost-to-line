@@ -121,6 +121,10 @@ already been sent for that date.
   dependencies so npm installs the binary for your operating system.
 - Keep checks such as `--strict-allow-scripts` enabled. Do not grant
   permanent approval to every version of a package.
+- Keep `@types/node` on the same major version as `node-version` in the
+  workflows. Dependabot skips routine major updates to `@types/node`. Move
+  both to Node.js 26 in the same pull request by October 2027, six months
+  before Node.js 24 reaches end-of-life on 2028-04-30.
 
 [workers-free]: https://developers.cloudflare.com/durable-objects/platform/pricing/
 [usage-api]: https://developers.cloudflare.com/api/resources/billing/subresources/usage/methods/get_account_usage_v1/

@@ -10,3 +10,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # メジャー版は workflow の node-version と同時に手で上げる
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
