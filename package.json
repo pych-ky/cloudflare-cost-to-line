@@ -6,20 +6,16 @@
   "engines": { "node": "^24.22.0 || ^26.12.0", "npm": ">=11.16.0" },
   "scripts": {
     "build": "cf build",
-    "check": "tsc",
+    "check": "cf workers types --mode development && tsc",
     "dev": "cf dev",
-    "notify:now": "node scripts/notify-now.mjs"
+    "notify:now": "node scripts/notify-now.ts"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.2.0",
-    "@cloudflare/workers-types": "5.20261217.1",
     "@types/node": "24.19.5",
     "cf": "1.2.0",
     "typescript": "7.1.2",
-    "vite": "8.4.2"
-  },
-  "overrides": {
-    "ws@8.21.0": "8.23.1"
+    "vite": "8.4.4"
   },
   "allowScripts": {
     "fsevents@2.3.3": false,

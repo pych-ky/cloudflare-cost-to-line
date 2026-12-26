@@ -1,14 +1,14 @@
 // 料金の手動通知
 
 import { setTimeout as delay } from "node:timers/promises";
-import { getDailyMessage } from "../src/billing.ts";
+import { getDailyMessage, type BillingEnv } from "../src/billing.ts";
 import { pushMessage } from "../src/line.ts";
 import { accountId, fixedCost, timeZone } from "./settings.ts";
 
 const MAX_ATTEMPTS = 3;
 
 // 料金の取得・集計に失敗したときは待って再試行
-async function getDailyMessageWithRetry(env, now) {
+async function getDailyMessageWithRetry(env: BillingEnv, now: number): Promise<string> {
   for (let attempts = 0; attempts < MAX_ATTEMPTS - 1; attempts++) {
     try {
       return await getDailyMessage(env, now, attempts);
@@ -21,14 +21,14 @@ async function getDailyMessageWithRetry(env, now) {
 }
 
 try {
-  const env = {
+  const env: BillingEnv = {
     ACCOUNT_ID: accountId,
     BILLING_API_TOKEN: process.env.BILLING_API_TOKEN?.trim() ?? "",
     TIME_ZONE: timeZone,
     MONTHLY_FIXED_COST_USD: fixedCost,
   };
-  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
-  const recipient = process.env.LINE_RECIPIENT_ID?.trim();
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim() ?? "";
+  const recipient = process.env.LINE_RECIPIENT_ID?.trim() ?? "";
   const now = Date.now();
   const executionTime = new Intl.DateTimeFormat("ja-JP", {
     timeZone: env.TIME_ZONE, dateStyle: "short", timeStyle: "short",

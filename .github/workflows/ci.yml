@@ -36,7 +36,6 @@ jobs:
       - run: npm ci --engine-strict --strict-allow-scripts
       - run: ./node_modules/.bin/workerd --version
       - run: npm run check
-      - run: for script in scripts/*.mjs; do node --check "$script"; done
       - run: npm run build
         env:
           CLOUDFLARE_ACCOUNT_ID: "00000000000000000000000000000000"

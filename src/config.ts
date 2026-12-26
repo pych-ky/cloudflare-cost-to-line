@@ -1,16 +1,4 @@
-// 設定の型・固定費の検証・現地日付
-
-import type { NotificationStore } from './notifications.ts';
-
-export interface Env {
-  ACCOUNT_ID: string;
-  BILLING_API_TOKEN: string;
-  LINE_CHANNEL_ACCESS_TOKEN: string;
-  LINE_RECIPIENT_ID: string;
-  TIME_ZONE: string;
-  MONTHLY_FIXED_COST_USD: string;
-  NOTIFICATIONS: DurableObjectNamespace<NotificationStore>;
-}
+// 固定費の検証・現地日付
 
 // 固定費の検証・数値化
 export function usdSetting(value: string): number {

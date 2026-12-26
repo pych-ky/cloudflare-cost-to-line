@@ -3,6 +3,7 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { env } from "node:process";
 import { accountId, fixedCost, timeZone } from "./scripts/settings.ts";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 const name = env.WORKER_NAME?.trim() || "cloudflare-cost-to-line";
 const schedule = env.DAILY_CRON?.trim() || "0 15 * * *";
@@ -23,8 +24,8 @@ export default defineConfig(({ mode }) => {
     ...(!local && { accountId }),
     worker: {
       name,
-      entrypoint: "src/index.ts",
-      compatibilityDate: "2026-10-06",
+      entrypoint,
+      compatibilityDate: "2026-12-16",
       workersDev: false,
       previewUrls: false,
       triggers: [triggers.scheduled({ schedule })],
@@ -35,7 +36,6 @@ export default defineConfig(({ mode }) => {
         BILLING_API_TOKEN: bindings.secret(),
         LINE_CHANNEL_ACCESS_TOKEN: bindings.secret(),
         LINE_RECIPIENT_ID: bindings.secret(),
-        NOTIFICATIONS: bindings.durableObject({ worker: name, exportName: "NotificationStore" }),
       },
       exports: {
         NotificationStore: exports.durableObject({ storage: "sqlite" }),
