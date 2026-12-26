@@ -2,10 +2,11 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { getDailyMessage } from './billing.ts';
-import { localDate, type Env } from './config.ts';
+import { localDate } from './config.ts';
 import { pushMessage } from './line.ts';
 
 interface Job {
+  // 切り戻した旧版が再試行を続けるために必要
   kind: 'daily';
   scheduledTime: number;
   nextAttemptAt: number;
@@ -38,16 +39,11 @@ export class NotificationStore extends DurableObject<Env> {
   // 送信・再試行と古い記録の回収
   async alarm(): Promise<void> {
     const { storage } = this.ctx;
-    // 旧機能の保存値の回収
-    await storage.delete('budget-request');
     for (const [key, job] of await storage.list<Job>({ prefix: 'job:' })) {
       await this.#processJob(key, job);
     }
-    // exhausted:・security-day: は旧機能の記録
-    for (const prefix of ['done:', 'exhausted:', 'security-day:']) {
-      for (const [key, timestamp] of await storage.list<number>({ prefix })) {
-        if (timestamp < Date.now() - RETENTION_MS) await storage.delete(key);
-      }
+    for (const [key, timestamp] of await storage.list<number>({ prefix: 'done:' })) {
+      if (timestamp < Date.now() - RETENTION_MS) await storage.delete(key);
     }
     // 送信中に登録されたジョブも含めて次回を予約
     const pending = await storage.list<Job>({ prefix: 'job:' });
@@ -59,11 +55,6 @@ export class NotificationStore extends DurableObject<Env> {
   // 通知1件の送信・再試行・期限切れを処理
   async #processJob(key: string, job: Job): Promise<void> {
     const { storage } = this.ctx;
-    // 旧通知ジョブの回収
-    if (job.kind !== 'daily') {
-      await storage.delete(key);
-      return;
-    }
     if (job.nextAttemptAt > Date.now()) return;
     if (Date.now() >= job.deadline) {
       console.error('通知の再試行期限切れです。');
@@ -96,17 +87,17 @@ export class NotificationStore extends DurableObject<Env> {
         console.error(`LINE 設定・本文を確認してください。HTTP ${result.status}`);
         await storage.delete(key);
       } else {
-        await this.retry(key, job);
+        await this.#retry(key, job);
       }
     } catch {
       // 個人設定を含みうる例外本文は記録しない
       console.error('料金取得・通知を再試行します。');
-      await this.retry(key, job);
+      await this.#retry(key, job);
     }
   }
 
   // 期限内で指数バックオフ
-  private async retry(key: string, job: Job): Promise<void> {
+  async #retry(key: string, job: Job): Promise<void> {
     job.attempts += 1;
     const delay = Math.min(60_000 * 2 ** (job.attempts - 1), 60 * 60_000);
     job.nextAttemptAt = Math.min(Date.now() + delay, job.deadline);

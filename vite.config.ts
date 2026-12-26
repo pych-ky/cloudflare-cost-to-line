@@ -10,6 +10,5 @@ usdSetting(fixedCost);
 
 export default defineConfig({
   plugins: [cloudflare()],
-  build: { sourcemap: false },
   server: { port: 8787 },
 });

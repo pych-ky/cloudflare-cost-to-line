@@ -1,10 +1,10 @@
 // Cloudflare 料金の取得・予測
 
-import { localDate, usdSetting, type Env } from "./config.ts";
+import { localDate, usdSetting } from "./config.ts";
 
 const DAY_MS = 86_400_000;
 
-type BillingEnv = Pick<Env, "ACCOUNT_ID" | "BILLING_API_TOKEN" | "TIME_ZONE" | "MONTHLY_FIXED_COST_USD">;
+export type BillingEnv = Pick<Env, "ACCOUNT_ID" | "BILLING_API_TOKEN" | "TIME_ZONE" | "MONTHLY_FIXED_COST_USD">;
 
 interface UsageInfo {
   covered: boolean;
