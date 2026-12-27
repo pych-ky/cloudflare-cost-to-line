@@ -10,6 +10,7 @@ node_modules/
 .cloudflare/
 dist/
 
+# 旧版が残した通知履歴とアカウント ID の公開を防ぐ
 /.*/state/
 /*.generated.json
 

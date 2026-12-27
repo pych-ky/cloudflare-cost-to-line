@@ -31,8 +31,8 @@ export default defineConfig(({ mode }) => {
       triggers: [triggers.scheduled({ schedule })],
       env: {
         ACCOUNT_ID: local ? bindings.secret() : bindings.text(accountId),
-        TIME_ZONE: bindings.text(timeZone),
         MONTHLY_FIXED_COST_USD: bindings.text(fixedCost),
+        TIME_ZONE: bindings.text(timeZone),
         BILLING_API_TOKEN: bindings.secret(),
         LINE_CHANNEL_ACCESS_TOKEN: bindings.secret(),
         LINE_RECIPIENT_ID: bindings.secret(),

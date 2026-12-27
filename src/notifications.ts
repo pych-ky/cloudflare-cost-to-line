@@ -6,8 +6,6 @@ import { localDate } from './config.ts';
 import { pushMessage } from './line.ts';
 
 interface Job {
-  // 切り戻した旧版が再試行を続けるために必要
-  kind: 'daily';
   scheduledTime: number;
   nextAttemptAt: number;
   deadline: number;
@@ -28,7 +26,7 @@ export class NotificationStore extends DurableObject<Env> {
       const existing = await storage.get([`done:${id}`, `job:${id}`]);
       if (existing.size > 0) return;
       await storage.put(`job:${id}`, {
-        kind: 'daily', scheduledTime, nextAttemptAt: now,
+        scheduledTime, nextAttemptAt: now,
         deadline: now + RETRY_WINDOW_MS, attempts: 0,
       } satisfies Job);
       const alarm = await storage.getAlarm();

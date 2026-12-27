@@ -10,8 +10,8 @@
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "cloudflare.config.ts", "vite.config.ts", ".cloudflare/types"]
+  "include": [".cloudflare/types", "cloudflare.config.ts", "scripts/**/*.ts", "src/**/*.ts", "vite.config.ts"]
 }

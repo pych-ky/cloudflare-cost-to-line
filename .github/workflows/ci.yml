@@ -43,7 +43,7 @@ jobs:
 
   deploy:
     needs: check
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production
@@ -57,10 +57,10 @@ jobs:
       - run: npm run build
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WORKER_NAME: ${{ vars.WORKER_NAME }}
-          TIME_ZONE: ${{ vars.TIME_ZONE }}
           DAILY_CRON: ${{ vars.DAILY_CRON }}
           MONTHLY_FIXED_COST_USD: ${{ vars.MONTHLY_FIXED_COST_USD }}
+          TIME_ZONE: ${{ vars.TIME_ZONE }}
+          WORKER_NAME: ${{ vars.WORKER_NAME }}
       - name: Check latest main
         id: current
         env:
