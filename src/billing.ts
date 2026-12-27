@@ -127,7 +127,7 @@ function forecastMonthlyCost(items: readonly UsageItem[], subscriptions: readonl
   const completeBefore = Math.min(end, Math.floor(now / DAY_MS) * DAY_MS);
   const { series, days } = groupUsage(items, subscriptions, completeBefore);
   const allSeries = [...series];
-  const daily = new Map<number, { amountUsd: number; complete: boolean }>();
+  const completeDays = new Map<number, number>();
   let recordedUsd = 0;
   let latest: number | null = null;
   for (const [date, costs] of days) {
@@ -143,7 +143,7 @@ function forecastMonthlyCost(items: readonly UsageItem[], subscriptions: readonl
     }
     const complete = [...active].every(/* 契約漏れを確認 */ (id) => represented.has(id))
       && allSeries.every(/* 明細漏れを確認 */ ([key, id]) => (id !== null && !active.has(id)) || costs.has(key));
-    daily.set(date, { amountUsd, complete });
+    if (complete) completeDays.set(date, amountUsd);
     latest = latest === null ? date : Math.max(latest, date);
     if (date >= start) recordedUsd += amountUsd;
   }
@@ -151,18 +151,18 @@ function forecastMonthlyCost(items: readonly UsageItem[], subscriptions: readonl
   const result = { recordedUsd, recordedComplete: false, dataThrough: latest, hasMonthlyData };
   // 予測不可の理由を返す
   const unavailable = (reason: string) => ({ ...result, estimatedUsd: null, unavailableReason: reason });
-  if (latest === null || (completeBefore > start && !result.hasMonthlyData)) return unavailable("当月データなし");
+  if (latest === null || (completeBefore > start && !hasMonthlyData)) return unavailable("当月データなし");
 
   // 最新計上日後の集計待ちは欠測扱いしない
   for (let day = start; day <= latest; day += DAY_MS) {
-    if (!daily.get(day)?.complete) return unavailable("日別データに欠測あり");
+    if (!completeDays.has(day)) return unavailable("日別データに欠測あり");
   }
-  result.recordedComplete = result.hasMonthlyData;
+  result.recordedComplete = hasMonthlyData;
   let recentTotal = 0;
   for (let offset = 0; offset < 7; offset++) {
-    const day = daily.get(latest - offset * DAY_MS);
-    if (!day?.complete) return unavailable("連続7日分のデータ不足");
-    recentTotal += day.amountUsd;
+    const amountUsd = completeDays.get(latest - offset * DAY_MS);
+    if (amountUsd === undefined) return unavailable("連続7日分のデータ不足");
+    recentTotal += amountUsd;
   }
   if (recentTotal === 0) return unavailable("直近7日が0ドル");
   const remainingDays = (end - Math.max(start, latest + DAY_MS)) / DAY_MS;

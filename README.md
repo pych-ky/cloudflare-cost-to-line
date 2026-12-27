@@ -18,9 +18,6 @@ reported date. It multiplies that average by the number of days left in the
 month, including days still awaiting usage data. It then adds the charges
 recorded this month and any fixed monthly cost you set.
 
-The forecast can be inaccurate if you exceed a free allowance, move between
-pricing tiers, or see a sudden spike in usage.
-
 [LINE counts messages per recipient][line-pricing], including messages sent
 to groups.
 
@@ -67,24 +64,21 @@ After a merge to `main`, [CI](.github/workflows/ci.yml) deploys the commit
 to production if it passes the checks and is still the latest commit on
 `main` just before deployment.
 
-Change the configuration in the repository or in the `production` environment
-on GitHub. For routine code, configuration, and secret updates, avoid editing
-the Worker in the Cloudflare dashboard. Dashboard edits may require additional
-read permissions to compare settings during the next deployment.
+Change settings in the repository or in the `production` environment, not in
+the Cloudflare dashboard. After dashboard edits, the next deployment may need
+additional read permissions to compare settings.
 
 ### Manual runs
 
 Select `main` when running either workflow in GitHub Actions.
 
 - Run `CI` to redeploy or apply changes to GitHub settings or secrets.
-  - Use the latest `CI` workflow. Do not rerun an old `Deploy` job.
-  - If deployment fails, enable `debug` to log diagnostic information about
-    API requests.
+  - If deployment fails, enable `debug` to log API requests.
 - Run `Send cost notification now` to send a report using the current GitHub
   settings. Each run sends a new report without deploying the Worker.
 
-Manual reports are independent of daily duplicate checks. A successful manual
-run does not verify that the deployed Worker or its cron trigger is working.
+A successful manual run does not verify that the deployed Worker or its cron
+trigger is working.
 
 ## Run locally
 
@@ -114,17 +108,15 @@ already been sent for that date.
 - Review the changes and install scripts in every dependency update,
   including Dependabot pull requests.
 - If npm reports `ESTRICTALLOWSCRIPTS`, run `npm install-scripts ls` to
-  find packages awaiting a decision.
-- If a script must run, review it and allow only that version in the same
-  pull request.
-- Deny the `workerd` install script for all versions. Include npm's optional
-  dependencies so npm installs the binary for your operating system.
-- Keep checks such as `--strict-allow-scripts` enabled. Do not grant
-  permanent approval to every version of a package.
-- Keep `@types/node` on the same major version as `node-version` in the
-  workflows. Dependabot skips routine major updates to `@types/node`. Move
-  both to Node.js 26 in the same pull request by October 2027, six months
-  before Node.js 24 reaches end-of-life on 2028-04-30.
+  find packages awaiting a decision. If a script must run, review it and
+  allow only that version in the same pull request.
+- Keep checks such as `--strict-allow-scripts` enabled.
+- Keep the `workerd` install script denied. npm installs its binary as an
+  optional dependency, so do not omit optional dependencies.
+- Move `node-version` in the workflows and `@types/node` to Node.js 26 in the
+  same pull request by October 2027, six months before Node.js 24 reaches
+  end-of-life on 2028-04-30. Dependabot skips routine major updates to
+  `@types/node`.
 
 [workers-free]: https://developers.cloudflare.com/durable-objects/platform/pricing/
 [usage-api]: https://developers.cloudflare.com/api/resources/billing/subresources/usage/methods/get_account_usage_v1/
