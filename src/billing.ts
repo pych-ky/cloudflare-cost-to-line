@@ -141,7 +141,7 @@ function forecastMonthlyCost(items: readonly UsageItem[], subscriptions: readonl
       represented.add(series.get(key));
       amountUsd += amount;
     }
-    const complete = [...active].every(/* 契約漏れを確認 */ (id) => represented.has(id))
+    const complete = active.isSubsetOf(represented)
       && allSeries.every(/* 明細漏れを確認 */ ([key, id]) => (id !== null && !active.has(id)) || costs.has(key));
     if (complete) completeDays.set(date, amountUsd);
     latest = latest === null ? date : Math.max(latest, date);
@@ -187,10 +187,9 @@ function report(period: string, cost: string, forecast: string, details: string[
 async function getMonthlyReport(env: BillingEnv, time: number): Promise<string> {
   const fixedMonthlyCostUsd = usdSetting(env.MONTHLY_FIXED_COST_USD);
   const fixedCostDetail = fixedMonthlyCostUsd > 0 ? `固定月額（設定値）: ${usd(fixedMonthlyCostUsd)}` : null;
-  const date = localDate(time, env.TIME_ZONE).split("-");
-  const year = Number(date[0]);
-  const month = Number(date[1]);
-  const period = `${year}-${date[1]}`;
+  const period = localDate(time, env.TIME_ZONE).slice(0, 7);
+  const year = Number(period.slice(0, 4));
+  const month = Number(period.slice(5));
   const monthStart = Date.UTC(year, month - 1, 1);
   const monthEnd = Date.UTC(year, month, 1);
   const subscriptions = await getSubscriptions(env);
