@@ -11,7 +11,7 @@
     "notify:now": "node scripts/notify-now.ts"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.2.2",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@types/node": "26.6.12",
     "cf": "1.3.0",
     "typescript": "7.1.2",
