@@ -113,10 +113,11 @@ already been sent for that date.
 - Keep checks such as `--strict-allow-scripts` enabled.
 - Keep the `workerd` install script denied. npm installs its binary as an
   optional dependency, so do not omit optional dependencies.
-- Move `node-version` in the workflows and `@types/node` to Node.js 26 in the
-  same pull request by October 2027, six months before Node.js 24 reaches
-  end-of-life on 2028-04-30. Dependabot skips routine major updates to
-  `@types/node`.
+- When upgrading to a new Node.js major version, update `node-version` in both
+  workflows and `@types/node` in the same pull request. Dependabot skips
+  routine major updates to `@types/node`.
+  - If `engines.node` in `package.json` excludes the new version, extend the
+    range in that pull request.
 
 [workers-free]: https://developers.cloudflare.com/durable-objects/platform/pricing/
 [usage-api]: https://developers.cloudflare.com/api/resources/billing/subresources/usage/methods/get_account_usage_v1/

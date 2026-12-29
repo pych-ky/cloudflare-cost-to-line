@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
     worker: {
       name,
       entrypoint,
-      compatibilityDate: "2026-12-16",
+      compatibilityDate: "2026-12-17",
       workersDev: false,
       previewUrls: false,
       triggers: [triggers.scheduled({ schedule })],
