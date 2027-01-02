@@ -20,5 +20,8 @@
   "allowScripts": {
     "fsevents@2.3.3": false,
     "workerd": false
+  },
+  "overrides": {
+    "ws@8.23.1": "8.23.4"
   }
 }
